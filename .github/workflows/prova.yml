@@ -1,0 +1,46 @@
+name: Prova SimpleFX
+
+on: workflow_dispatch
+
+jobs:
+  prova:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Descarregar l'eina oficial de SimpleFX
+        run: git clone --depth 1 https://github.com/SimpleFXcom/simplefx-trading-skill.git skill
+
+      - name: Consultar l'historial (sense mostrar dades)
+        env:
+          SIMPLEFX_API_KEY_ID: ${{ secrets.SIMPLEFX_API_KEY_ID }}
+          SIMPLEFX_API_SECRET: ${{ secrets.SIMPLEFX_API_SECRET }}
+          SIMPLEFX_LOGIN: ${{ secrets.SIMPLEFX_LOGIN }}
+          SIMPLEFX_REALITY: ${{ secrets.SIMPLEFX_REALITY }}
+        run: |
+          npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 200 > out.txt 2>&1 || true
+          node <<'EOF'
+          const fs = require('fs');
+          const raw = fs.readFileSync('out.txt', 'utf8');
+          let j;
+          try {
+            j = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1));
+          } catch (e) {
+            console.log('La resposta no és JSON. Primers caràcters no es mostren per seguretat.');
+            process.exit(0);
+          }
+          console.log('ok:', j.ok);
+          if (!j.ok) { console.log('error:', j.error); process.exit(0); }
+          const d = j.data || {};
+          console.log('claus de data:', Object.keys(d).join(', '));
+          for (const [k, v] of Object.entries(d)) {
+            if (Array.isArray(v)) {
+              console.log('llista:', k, '| longitud:', v.length);
+              if (v[0]) console.log('camps:', Object.entries(v[0]).map(([a, b]) => a + ':' + typeof b).join(', '));
+            } else {
+              console.log(k + ':', typeof v);
+            }
+          }
+          EOF
