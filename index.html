@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="ca">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diari de trading</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<style>
+:root{--bg:#0f1419;--card:#1a212b;--line:#2a3441;--tx:#e6edf3;--mut:#8b98a8;--g:#2ecc71;--r:#ff5c5c;--ac:#4da3ff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.4 system-ui,sans-serif;padding:14px;max-width:640px;margin:auto}
+h1{font-size:20px;margin:6px 0 12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+input,select,textarea,button{font:inherit;color:var(--tx);background:#0f1419;border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;margin-top:6px}
+button{background:var(--ac);color:#04121f;border:0;font-weight:600;cursor:pointer}
+button.sec{background:transparent;color:var(--mut);border:1px solid var(--line)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.k{color:var(--mut);font-size:12px}.v{font-size:20px;font-weight:700}
+.g{color:var(--g)}.r{color:var(--r)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.tr{cursor:pointer}
+.tag{font-size:11px;padding:2px 7px;border-radius:99px;border:1px solid var(--line);color:var(--mut)}
+.hide{display:none}
+.msg{color:var(--r);min-height:20px;font-size:13px}
+label{font-size:13px;color:var(--mut);display:block;margin-top:10px}
+</style>
+</head>
+<body>
+
+<div id="login" class="card hide">
+  <h1>Diari de trading</h1>
+  <input id="em" type="email" placeholder="Correu" autocomplete="username">
+  <input id="pw" type="password" placeholder="Contrasenya" autocomplete="current-password">
+  <button id="btnLogin">Entrar</button>
+  <div id="loginMsg" class="msg"></div>
+</div>
+
+<div id="app" class="hide">
+  <div class="row"><h1>Diari de trading</h1><button class="sec" id="btnOut" style="width:auto">Sortir</button></div>
+  <div id="stats" class="grid"></div>
+  <div class="card" style="margin-top:10px">
+    <div class="k">Per símbol</div>
+    <div id="bySym"></div>
+  </div>
+  <select id="fSym"></select>
+  <div id="list" style="margin-top:10px"></div>
+</div>
+
+<div id="editor" class="card hide">
+  <div class="row"><b id="eTitle"></b><button class="sec" id="btnClose" style="width:auto">Tancar</button></div>
+  <div class="k" id="eInfo"></div>
+  <label>Per què he entrat?</label>
+  <textarea id="eReason" rows="2"></textarea>
+  <label>Emoció</label>
+  <select id="eEmo">
+    <option value="">—</option><option>Calma</option><option>Confiança</option><option>Ansietat</option>
+    <option>FOMO</option><option>Ira / revenja</option><option>Avorriment</option><option>Por</option>
+  </select>
+  <label>He seguit el pla?</label>
+  <select id="ePlan"><option value="">—</option><option value="true">Sí</option><option value="false">No</option></select>
+  <label>Valoració (1-5)</label>
+  <select id="eRate"><option value="">—</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+  <label>Nota</label>
+  <textarea id="eNote" rows="4"></textarea>
+  <button id="btnSave">Desar</button>
+  <div id="eMsg" class="msg"></div>
+</div>
+
+<script>
+const sb = supabase.createClient(
+  "https://ioxsmntienftjjvbjzrb.supabase.co",
+  "sb_publishable_8qms6jRMC_kx0ftidH-hjw_HZC39slI"
+);
+const $ = id => document.getElementById(id);
+let trades = [], journal = {}, current = null;
+
+const num = x => Number(x || 0);
+const net = t => num(t.profit) + num(t.swap) + num(t.commission);
+const fmt = n => (n >= 0 ? "+" : "") + n.toFixed(2);
+const cls = n => n >= 0 ? "g" : "r";
+function dur(a, b) {
+  const m = Math.round((new Date(b) - new Date(a)) / 60000);
+  if (m < 60) return m + " min";
+  if (m < 1440) return Math.floor(m / 60) + " h " + (m % 60) + " min";
+  return Math.floor(m / 1440) + " d " + Math.floor((m % 1440) / 60) + " h";
+}
+const when = d => new Date(d).toLocaleString("ca-ES", {day:"2-digit", month:"2-digit", hour:"2-digit", minute:"2-digit"});
+function el(tag, props, html) {
+  const e = document.createElement(tag);
+  Object.assign(e, props || {});
+  if (html !== undefined) e.textContent = html;
+  return e;
+}
+
+function show(which) {
+  ["login", "app", "editor"].forEach(i => $(i).classList.toggle("hide", i !== which));
+}
+
+async function load() {
+  const [t, j] = await Promise.all([
+    sb.from("trades").select("*").order("close_time", {ascending: false}).limit(2000),
+    sb.from("journal").select("*")
+  ]);
+  if (t.error) { alert("Error: " + t.error.message); return; }
+  trades = t.data || [];
+  journal = {};
+  (j.data || []).forEach(r => journal[r.trade_id] = r);
+  const syms = [...new Set(trades.map(x => x.symbol))].sort();
+  const sel = $("fSym");
+  const keep = sel.value;
+  sel.textContent = "";
+  sel.appendChild(el("option", {value: ""}, "Tots els símbols"));
+  syms.forEach(s => sel.appendChild(el("option", {value: s}, s)));
+  sel.value = keep;
+  render();
+}
+
+function render() {
+  const f = $("fSym").value;
+  const list = trades.filter(t => !f || t.symbol === f);
+  const n = list.length;
+  const tot = list.reduce((a, t) => a + net(t), 0);
+  const wins = list.filter(t => net(t) > 0);
+  const losses = list.filter(t => net(t) < 0);
+  const gw = wins.reduce((a, t) => a + net(t), 0);
+  const gl = Math.abs(losses.reduce((a, t) => a + net(t), 0));
+  const avgMin = n ? list.reduce((a, t) => a + (new Date(t.close_time) - new Date(t.open_time)) / 60000, 0) / n : 0;
+  const noStop = list.filter(t => !t.raw || (t.raw.stopLoss == null)).length;
+  const noted = list.filter(t => journal[t.id] && (journal[t.id].note || journal[t.id].entry_reason)).length;
+  const planYes = list.filter(t => journal[t.id] && journal[t.id].followed_plan === true).length;
+  const planAns = list.filter(t => journal[t.id] && journal[t.id].followed_plan !== null && journal[t.id].followed_plan !== undefined).length;
+
+  const cards = [
+    ["Resultat net", fmt(tot), cls(tot)],
+    ["Operacions", String(n), ""],
+    ["Encerts", n ? Math.round(100 * wins.length / n) + " %" : "—", ""],
+    ["Factor de benefici", gl ? (gw / gl).toFixed(2) : "—", ""],
+    ["Durada mitjana", avgMin < 60 ? Math.round(avgMin) + " min" : (avgMin / 60).toFixed(1) + " h", ""],
+    ["Sense stop (API)", n ? Math.round(100 * noStop / n) + " %" : "—", ""],
+    ["Amb nota", noted + " / " + n, ""],
+    ["Pla seguit", planAns ? Math.round(100 * planYes / planAns) + " %" : "—", ""]
+  ];
+  const st = $("stats");
+  st.textContent = "";
+  cards.forEach(([k, v, c]) => {
+    const d = el("div", {className: "card"});
+    d.appendChild(el("div", {className: "k"}, k));
+    d.appendChild(el("div", {className: "v " + c}, v));
+    st.appendChild(d);
+  });
+
+  const by = {};
+  list.forEach(t => { by[t.symbol] = by[t.symbol] || {n: 0, p: 0}; by[t.symbol].n++; by[t.symbol].p += net(t); });
+  const bs = $("bySym");
+  bs.textContent = "";
+  Object.entries(by).sort((a, b) => b[1].p - a[1].p).forEach(([s, o]) => {
+    const r = el("div", {className: "row"});
+    r.appendChild(el("span", {}, s + " · " + o.n));
+    r.appendChild(el("b", {className: cls(o.p)}, fmt(o.p)));
+    bs.appendChild(r);
+  });
+
+  const L = $("list");
+  L.textContent = "";
+  list.forEach(t => {
+    const p = net(t);
+    const jr = journal[t.id];
+    const c = el("div", {className: "card tr"});
+    const r1 = el("div", {className: "row"});
+    r1.appendChild(el("b", {}, t.symbol + " " + t.side));
+    r1.appendChild(el("b", {className: cls(p)}, fmt(p)));
+    c.appendChild(r1);
+    const r2 = el("div", {className: "row"});
+    r2.appendChild(el("span", {className: "k"}, when(t.open_time) + " · " + dur(t.open_time, t.close_time) + " · vol " + t.volume));
+    r2.appendChild(el("span", {className: "tag"}, jr && (jr.note || jr.entry_reason) ? "amb nota" : "sense nota"));
+    c.appendChild(r2);
+    c.onclick = () => openEditor(t);
+    L.appendChild(c);
+  });
+}
+
+function openEditor(t) {
+  current = t;
+  const j = journal[t.id] || {};
+  $("eTitle").textContent = t.symbol + " " + t.side + " · " + fmt(net(t));
+  $("eInfo").textContent = when(t.open_time) + " → " + when(t.close_time) + " · obertura " + t.open_price;
+  $("eReason").value = j.entry_reason || "";
+  $("eEmo").value = j.emotion || "";
+  $("ePlan").value = j.followed_plan === true ? "true" : j.followed_plan === false ? "false" : "";
+  $("eRate").value = j.rating ? String(j.rating) : "";
+  $("eNote").value = j.note || "";
+  $("eMsg").textContent = "";
+  show("editor");
+  window.scrollTo(0, 0);
+}
+
+$("btnSave").onclick = async () => {
+  const row = {
+    trade_id: current.id,
+    entry_reason: $("eReason").value || null,
+    emotion: $("eEmo").value || null,
+    followed_plan: $("ePlan").value === "" ? null : $("ePlan").value === "true",
+    rating: $("eRate").value ? Number($("eRate").value) : null,
+    note: $("eNote").value || null,
+    updated_at: new Date().toISOString()
+  };
+  const {error} = await sb.from("journal").upsert(row, {onConflict: "trade_id"});
+  if (error) { $("eMsg").textContent = "Error: " + error.message; return; }
+  journal[current.id] = row;
+  render();
+  show("app");
+};
+$("btnClose").onclick = () => show("app");
+$("fSym").onchange = render;
+
+$("btnLogin").onclick = async () => {
+  $("loginMsg").textContent = "";
+  const {error} = await sb.auth.signInWithPassword({email: $("em").value.trim(), password: $("pw").value});
+  if (error) { $("loginMsg").textContent = "No s'ha pogut entrar: " + error.message; return; }
+  show("app"); load();
+};
+$("btnOut").onclick = async () => { await sb.auth.signOut(); show("login"); };
+
+(async () => {
+  const {data} = await sb.auth.getSession();
+  if (data.session) { show("app"); load(); } else show("login");
+})();
+</script>
+</body>
+</html>
