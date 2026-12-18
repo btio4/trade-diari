@@ -1,6 +1,9 @@
 name: Prova SimpleFX
 
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "30 21 * * *"
 
 jobs:
   prova:
