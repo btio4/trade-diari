@@ -6,6 +6,10 @@ jobs:
   prova:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: repo
+
       - uses: actions/setup-node@v4
         with:
           node-version: 20
@@ -13,7 +17,7 @@ jobs:
       - name: Descarregar l'eina oficial de SimpleFX
         run: git clone --depth 1 https://github.com/SimpleFXcom/simplefx-trading-skill.git skill
 
-      - name: Consultar l'historial (sense mostrar dades)
+      - name: Consultar l'historial i pujar-lo a Supabase
         env:
           SIMPLEFX_API_KEY_ID: ${{ secrets.SIMPLEFX_API_KEY_ID }}
           SIMPLEFX_API_SECRET: ${{ secrets.SIMPLEFX_API_SECRET }}
@@ -21,6 +25,6 @@ jobs:
           SIMPLEFX_REALITY: ${{ secrets.SIMPLEFX_REALITY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
-      run: |
-        npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 200 > out.txt 2>&1 || true
-        node skill/scripts/sync-supabase.mjs
+        run: |
+          npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 200 > out.txt 2>&1 || true
+          node repo/skill/scripts/sync-supabase.mjs
