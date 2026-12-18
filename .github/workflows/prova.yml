@@ -20,7 +20,6 @@ jobs:
           SIMPLEFX_LOGIN: ${{ secrets.SIMPLEFX_LOGIN }}
           SIMPLEFX_REALITY: ${{ secrets.SIMPLEFX_REALITY }}
         run: |
-                run: |
-        npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 1 > out.txt 2>&1 || true
-        node -e "const t=require('fs').readFileSync('out.txt','utf8');const o=JSON.parse(t.slice(t.indexOf('{')));console.log(Object.keys(o));if(o.data)console.log(Object.keys(o.data))"
-        node -e "const t=require('fs').readFileSync('out.txt','utf8');const o=JSON.parse(t.slice(t.indexOf('{')));const d=o.data||o;const p=d.closedPositions[0];console.log(JSON.stringify({symbol:p.symbol,side:p.side,openTime:p.openTime,closeTime:p.closeTime,takeProfit:p.takeProfit,stopLoss:p.stopLoss,comment:p.comment,closeConversionRate:p.closeConversionRate}))"
+          npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 1 > out.txt 2>&1 || true
+          node -e "const t=require('fs').readFileSync('out.txt','utf8');const o=JSON.parse(t.slice(t.indexOf('{')));console.log(Object.keys(o));if(o.data)console.log(Object.keys(o.data))"
+          node -e "const t=require('fs').readFileSync('out.txt','utf8');const o=JSON.parse(t.slice(t.indexOf('{')));const d=o.data||o;const p=d.closedPositions[0];console.log(JSON.stringify({symbol:p.symbol,side:p.side,openTime:p.openTime,closeTime:p.closeTime,takeProfit:p.takeProfit,stopLoss:p.stopLoss,comment:p.comment,closeConversionRate:p.closeConversionRate}))"
