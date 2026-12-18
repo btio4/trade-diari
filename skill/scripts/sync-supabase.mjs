@@ -31,9 +31,9 @@ if (rows.length === 0) {
 
 const res = await fetch(`${url}/rest/v1/trades?on_conflict=id`, {
   method: "POST",
-  headers: {
+    headers: {
     apikey: key,
-    Authorization: `Bearer ${key}`,
+    ...(key.startsWith("eyJ") ? { Authorization: `Bearer ${key}` } : {}),
     "Content-Type": "application/json",
     Prefer: "resolution=merge-duplicates,return=minimal",
   },
