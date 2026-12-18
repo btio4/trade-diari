@@ -20,7 +20,7 @@ jobs:
           SIMPLEFX_LOGIN: ${{ secrets.SIMPLEFX_LOGIN }}
           SIMPLEFX_REALITY: ${{ secrets.SIMPLEFX_REALITY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: |
-          npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 200 > out.txt 2>&1 || true
-          node skill/scripts/sync-supabase.mjs
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+      run: |
+        npx --yes tsx skill/scripts/positions.ts history --days 90 --limit 200 > out.txt 2>&1 || true
+        node skill/scripts/sync-supabase.mjs
